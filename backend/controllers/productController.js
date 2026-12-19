@@ -1,63 +1,141 @@
 const Product = require('../models/Product');
-const cloudinary = require('../config/cloudinary');
+const AppError = require('../utils/AppError');
+const v = require('../utils/validate');
+const { uploadImage, deleteImage } = require('../services/imageService');
+
+const SORTS = {
+  newest: { createdAt: -1 },
+  price_asc: { price: 1, createdAt: -1 },
+  price_desc: { price: -1, createdAt: -1 },
+  rating: { ratings: -1, numReviews: -1 },
+  name: { name: 1 },
+};
+const MAX_LIMIT = 48;
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const getProducts = async (req, res) => {
-  const products = await Product.find({});
-  res.json(products);
+  const q = req.query;
+  const filter = {};
+
+  const search = v.string(q.search, 'search', { required: false, max: 100 });
+  if (search) {
+    const re = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [{ name: re }, { category: re }, { description: re }];
+  }
+
+  const category = v.string(q.category, 'category', { required: false, max: 60 });
+  if (category) filter.category = new RegExp(`^${escapeRegex(category)}$`, 'i');
+
+  const minPrice = v.number(q.minPrice, 'minPrice', { required: false, min: 0 });
+  const maxPrice = v.number(q.maxPrice, 'maxPrice', { required: false, min: 0 });
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    filter.price = {};
+    if (minPrice !== undefined) filter.price.$gte = minPrice;
+    if (maxPrice !== undefined) filter.price.$lte = maxPrice;
+  }
+
+  if (q.inStock === 'true') filter.stock = { $gt: 0 };
+
+  const sortKey = v.oneOf(q.sort, 'sort', Object.keys(SORTS), { required: false }) || 'newest';
+  const page = v.number(q.page, 'page', { required: false, min: 1, integer: true }) || 1;
+  const limit = v.number(q.limit, 'limit', { required: false, min: 1, max: MAX_LIMIT, integer: true }) || 12;
+
+  const [products, total] = await Promise.all([
+    Product.find(filter).sort(SORTS[sortKey]).skip((page - 1) * limit).limit(limit),
+    Product.countDocuments(filter),
+  ]);
+
+  res.json({ products, page, pages: Math.max(1, Math.ceil(total / limit)), total });
+};
+
+const getCategories = async (req, res) => {
+  const categories = await Product.distinct('category');
+  res.json(categories.sort((a, b) => a.localeCompare(b)));
 };
 
 const getProductById = async (req, res) => {
-  const product = await Product.findById(req.params.id);
-  if (product) {
-    res.json(product);
-  } else {
-    res.status(404).json({ message: 'Product not found' });
-  }
+  const product = await Product.findById(v.objectId(req.params.id, 'product id'));
+  if (!product) throw new AppError(404, 'Product not found');
+  res.json(product);
 };
 
-const createProduct = async (req, res) => {
-  const { name, description, price, category, stock } = req.body;
-  let imageUrl = '';
-  if (req.file) {
-    const result = await cloudinary.uploader.upload(req.file.path);
-    imageUrl = result.secure_url;
+function readImageUrl(value) {
+  const url = v.string(value, 'Image URL', { required: false, max: 2048 });
+  if (url === undefined) return undefined;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw v.bad('Image URL must be a valid URL');
   }
-  const product = new Product({
-    name, description, price, category, stock, imageUrl
-  });
-  const createdProduct = await product.save();
-  res.status(201).json(createdProduct);
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw v.bad('Image URL must start with https://');
+  return url;
+}
+
+// Shared field parsing for create (all required) and update (all optional).
+function readProductFields(body, { partial }) {
+  const required = !partial;
+  return {
+    name: v.string(body.name, 'Name', { max: 120, required }),
+    description: v.string(body.description, 'Description', { max: 5000, required }),
+    price: v.number(body.price, 'Price', { min: 0, max: 10_000_000, required }),
+    category: v.string(body.category, 'Category', { max: 60, required }),
+    stock: v.number(body.stock, 'Stock', { min: 0, max: 1_000_000, integer: true, required }),
+  };
+}
+
+const createProduct = async (req, res) => {
+  const fields = readProductFields(req.body, { partial: false });
+  const imageUrl = readImageUrl(req.body.imageUrl);
+  if (!req.file && !imageUrl) throw v.bad('Add a product image (upload a file or provide an image URL)');
+
+  let image = { url: imageUrl };
+  if (req.file) image = await uploadImage(req.file.buffer);
+
+  try {
+    const product = await Product.create({ ...fields, imageUrl: image.url, imagePublicId: image.publicId });
+    res.status(201).json(product);
+  } catch (err) {
+    await deleteImage(image.publicId);
+    throw err;
+  }
 };
 
 const updateProduct = async (req, res) => {
-  const { name, description, price, category, stock } = req.body;
-  const product = await Product.findById(req.params.id);
-  if (product) {
-    product.name = name || product.name;
-    product.description = description || product.description;
-    product.price = price || product.price;
-    product.category = category || product.category;
-    product.stock = stock || product.stock;
+  const product = await Product.findById(v.objectId(req.params.id, 'product id'));
+  if (!product) throw new AppError(404, 'Product not found');
 
-    if (req.file) {
-      const result = await cloudinary.uploader.upload(req.file.path);
-      product.imageUrl = result.secure_url;
-    }
-    const updatedProduct = await product.save();
-    res.json(updatedProduct);
-  } else {
-    res.status(404).json({ message: 'Product not found' });
+  const fields = readProductFields(req.body, { partial: true });
+  // `!== undefined`, not `||`: a price or stock of 0 is a legitimate update.
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value !== undefined) product[key] = value;
+  });
+
+  const imageUrl = readImageUrl(req.body.imageUrl);
+  const previousPublicId = product.imagePublicId;
+  let replacedImage = false;
+  if (req.file) {
+    const image = await uploadImage(req.file.buffer);
+    product.imageUrl = image.url;
+    product.imagePublicId = image.publicId;
+    replacedImage = true;
+  } else if (imageUrl && imageUrl !== product.imageUrl) {
+    product.imageUrl = imageUrl;
+    product.imagePublicId = undefined;
+    replacedImage = true;
   }
+
+  const updated = await product.save();
+  if (replacedImage) await deleteImage(previousPublicId);
+  res.json(updated);
 };
 
 const deleteProduct = async (req, res) => {
-  const product = await Product.findById(req.params.id);
-  if (product) {
-    await product.deleteOne();
-    res.json({ message: 'Product removed' });
-  } else {
-    res.status(404).json({ message: 'Product not found' });
-  }
+  const product = await Product.findByIdAndDelete(v.objectId(req.params.id, 'product id'));
+  if (!product) throw new AppError(404, 'Product not found');
+  await deleteImage(product.imagePublicId);
+  res.json({ message: 'Product removed' });
 };
 
-module.exports = { getProducts, getProductById, createProduct, updateProduct, deleteProduct };
+module.exports = { getProducts, getCategories, getProductById, createProduct, updateProduct, deleteProduct };

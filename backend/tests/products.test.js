@@ -1,0 +1,197 @@
+const request = require('supertest');
+const app = require('../app');
+const db = require('./helpers/db');
+const Product = require('../models/Product');
+const cloudinary = require('../config/cloudinary');
+const { createUser, createAdmin } = require('./helpers/factory');
+const { createProduct } = require('./helpers/products');
+
+beforeAll(db.connect);
+afterAll(db.close);
+beforeEach(db.clear);
+afterEach(() => jest.restoreAllMocks());
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64'
+);
+
+const validBody = {
+  name: 'Desk Lamp',
+  description: 'Warm light',
+  price: 1499,
+  category: 'Home',
+  stock: 5,
+  imageUrl: 'https://images.example.com/lamp.jpg',
+};
+
+describe('public catalogue', () => {
+  beforeEach(async () => {
+    await createProduct({ name: 'Red Mug', category: 'Kitchen', price: 250, stock: 4, ratings: 4.5 });
+    await createProduct({ name: 'Blue Mug', category: 'Kitchen', price: 300, stock: 0 });
+    await createProduct({ name: 'Running Shoes', category: 'Sports', price: 2999, stock: 7, ratings: 3 });
+    await createProduct({ name: 'Yoga Mat', category: 'Sports', price: 899, stock: 2 });
+  });
+
+  test('lists products with pagination metadata', async () => {
+    const res = await request(app).get('/api/products?limit=3');
+    expect(res.status).toBe(200);
+    expect(res.body.products).toHaveLength(3);
+    expect(res.body).toMatchObject({ page: 1, pages: 2, total: 4 });
+
+    const page2 = await request(app).get('/api/products?limit=3&page=2');
+    expect(page2.body.products).toHaveLength(1);
+  });
+
+  test('searches name case-insensitively', async () => {
+    const res = await request(app).get('/api/products?search=MUG');
+    expect(res.body.products.map((p) => p.name).sort()).toEqual(['Blue Mug', 'Red Mug']);
+  });
+
+  test('search treats regex characters literally', async () => {
+    const res = await request(app).get(`/api/products?search=${encodeURIComponent('(a+)+$')}`);
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(0);
+  });
+
+  test('filters by category, price range and stock', async () => {
+    const cat = await request(app).get('/api/products?category=sports');
+    expect(cat.body.total).toBe(2);
+
+    const price = await request(app).get('/api/products?minPrice=260&maxPrice=1000');
+    expect(price.body.products.map((p) => p.name).sort()).toEqual(['Blue Mug', 'Yoga Mat']);
+
+    const inStock = await request(app).get('/api/products?category=Kitchen&inStock=true');
+    expect(inStock.body.products.map((p) => p.name)).toEqual(['Red Mug']);
+  });
+
+  test('sorts by price and rating', async () => {
+    const asc = await request(app).get('/api/products?sort=price_asc');
+    expect(asc.body.products.map((p) => p.price)).toEqual([250, 300, 899, 2999]);
+    const rating = await request(app).get('/api/products?sort=rating');
+    expect(rating.body.products[0].name).toBe('Red Mug');
+  });
+
+  test('rejects invalid query parameters', async () => {
+    expect((await request(app).get('/api/products?sort=evil')).status).toBe(400);
+    expect((await request(app).get('/api/products?limit=1000')).status).toBe(400);
+    expect((await request(app).get('/api/products?page=0')).status).toBe(400);
+    expect((await request(app).get('/api/products?search=a&search=b')).status).toBe(400);
+  });
+
+  test('lists distinct categories', async () => {
+    const res = await request(app).get('/api/products/categories');
+    expect(res.body).toEqual(['Kitchen', 'Sports']);
+  });
+
+  test('gets a product by id, 404 for unknown, 400 for malformed', async () => {
+    const p = await Product.findOne({ name: 'Red Mug' });
+    expect((await request(app).get(`/api/products/${p._id}`)).body.name).toBe('Red Mug');
+    expect((await request(app).get('/api/products/507f1f77bcf86cd799439011')).status).toBe(404);
+    expect((await request(app).get('/api/products/xyz')).status).toBe(400);
+  });
+});
+
+describe('admin product management', () => {
+  test('anonymous and regular users cannot create, update or delete', async () => {
+    const p = await createProduct();
+    const { auth } = await createUser();
+    expect((await request(app).post('/api/products').send(validBody)).status).toBe(401);
+    expect((await request(app).post('/api/products').set('Authorization', auth).send(validBody)).status).toBe(403);
+    expect((await request(app).put(`/api/products/${p._id}`).set('Authorization', auth).send({ price: 1 })).status).toBe(403);
+    expect((await request(app).delete(`/api/products/${p._id}`).set('Authorization', auth)).status).toBe(403);
+    expect(await Product.countDocuments()).toBe(1);
+  });
+
+  test('admin creates a product with an image URL', async () => {
+    const { auth } = await createAdmin();
+    const res = await request(app).post('/api/products').set('Authorization', auth).send(validBody);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ name: 'Desk Lamp', price: 1499, stock: 5 });
+  });
+
+  test.each([
+    [{ price: -1 }, /Price must be at least 0/],
+    [{ stock: 2.5 }, /whole number/],
+    [{ stock: 'lots' }, /must be a number/],
+    [{ name: '' }, /Name is required/],
+    [{ imageUrl: 'javascript:alert(1)' }, /https/],
+    [{ imageUrl: undefined }, /Add a product image/],
+  ])('rejects invalid product %j', async (patch, message) => {
+    const { auth } = await createAdmin();
+    const res = await request(app).post('/api/products').set('Authorization', auth).send({ ...validBody, ...patch });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(message);
+  });
+
+  test('file upload without Cloudinary configured returns 503', async () => {
+    const { auth } = await createAdmin();
+    const res = await request(app)
+      .post('/api/products')
+      .set('Authorization', auth)
+      .field('name', 'Lamp').field('description', 'd').field('price', '10').field('category', 'Home').field('stock', '1')
+      .attach('image', PNG, { filename: 'a.png', contentType: 'image/png' });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('UPLOADS_DISABLED');
+  });
+
+  test('file upload streams to Cloudinary when configured', async () => {
+    jest.spyOn(cloudinary, 'isCloudinaryConfigured').mockReturnValue(true);
+    jest.spyOn(cloudinary.uploader, 'upload_stream').mockImplementation((opts, cb) => ({
+      end: () => cb(null, { secure_url: 'https://res.cloudinary.com/demo/lamp.png', public_id: 'cartify/products/lamp' }),
+    }));
+    const { auth } = await createAdmin();
+    const res = await request(app)
+      .post('/api/products')
+      .set('Authorization', auth)
+      .field('name', 'Lamp').field('description', 'd').field('price', '10').field('category', 'Home').field('stock', '0')
+      .attach('image', PNG, { filename: 'a.png', contentType: 'image/png' });
+    expect(res.status).toBe(201);
+    expect(res.body.imageUrl).toBe('https://res.cloudinary.com/demo/lamp.png');
+    expect(res.body.stock).toBe(0);
+  });
+
+  test('rejects non-image uploads', async () => {
+    const { auth } = await createAdmin();
+    const res = await request(app)
+      .post('/api/products')
+      .set('Authorization', auth)
+      .field('name', 'Lamp')
+      .attach('image', Buffer.from('#!/bin/sh'), { filename: 'x.sh', contentType: 'application/x-sh' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/JPEG, PNG/);
+  });
+
+  test('update can set price and stock to zero (regression)', async () => {
+    const p = await createProduct({ price: 500, stock: 3 });
+    const { auth } = await createAdmin();
+    const res = await request(app).put(`/api/products/${p._id}`).set('Authorization', auth).send({ price: 0, stock: 0 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ price: 0, stock: 0, name: p.name });
+  });
+
+  test('replacing an uploaded image deletes the old Cloudinary asset', async () => {
+    jest.spyOn(cloudinary, 'isCloudinaryConfigured').mockReturnValue(true);
+    const destroy = jest.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });
+    const p = await createProduct({ imagePublicId: 'cartify/products/old' });
+    const { auth } = await createAdmin();
+    const res = await request(app)
+      .put(`/api/products/${p._id}`)
+      .set('Authorization', auth)
+      .send({ imageUrl: 'https://images.example.com/new.jpg' });
+    expect(res.status).toBe(200);
+    expect(destroy).toHaveBeenCalledWith('cartify/products/old');
+  });
+
+  test('delete removes the product and its image', async () => {
+    jest.spyOn(cloudinary, 'isCloudinaryConfigured').mockReturnValue(true);
+    const destroy = jest.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });
+    const p = await createProduct({ imagePublicId: 'cartify/products/x' });
+    const { auth } = await createAdmin();
+    const res = await request(app).delete(`/api/products/${p._id}`).set('Authorization', auth);
+    expect(res.status).toBe(200);
+    expect(await Product.findById(p._id)).toBeNull();
+    expect(destroy).toHaveBeenCalledWith('cartify/products/x');
+    expect((await request(app).delete(`/api/products/${p._id}`).set('Authorization', auth)).status).toBe(404);
+  });
+});

@@ -54,6 +54,12 @@ app.use(
   })
 );
 
+// Express 5 leaves req.body undefined when no parser ran (e.g. empty POST).
+app.use((req, res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
+
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 app.use('/api', apiLimiter);

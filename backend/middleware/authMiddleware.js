@@ -1,22 +1,37 @@
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const AppError = require('../utils/AppError');
+const { verifyToken } = require('../utils/token');
 
 const protect = async (req, res, next) => {
-  let token;
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = await User.findById(decoded.id).select('-password');
-      next();
-    } catch (error) {
-      res.status(401).json({ message: 'Not authorized, token failed' });
-    }
+  const header = req.headers.authorization || '';
+  const [scheme, token] = header.split(' ');
+  if (scheme !== 'Bearer' || !token) {
+    throw new AppError(401, 'Not authorized, no token', 'UNAUTHORIZED');
   }
 
-  if (!token) {
-    res.status(401).json({ message: 'Not authorized, no token' });
+  let decoded;
+  try {
+    decoded = verifyToken(token);
+  } catch (err) {
+    if (err.name === 'TokenExpiredError') {
+      throw new AppError(401, 'Your session has expired, please log in again', 'TOKEN_EXPIRED');
+    }
+    throw new AppError(401, 'Not authorized, token failed', 'UNAUTHORIZED');
   }
+
+  const user = await User.findById(decoded.id).select('+passwordChangedAt');
+  if (!user) throw new AppError(401, 'Account no longer exists', 'UNAUTHORIZED');
+
+  // Tokens issued before a password change are no longer valid.
+  if (user.passwordChangedAt && decoded.iat * 1000 < user.passwordChangedAt.getTime()) {
+    throw new AppError(401, 'Your password was changed, please log in again', 'TOKEN_EXPIRED');
+  }
+  if (!user.isVerified) {
+    throw new AppError(403, 'Please verify your email address', 'EMAIL_NOT_VERIFIED');
+  }
+
+  req.user = user;
+  next();
 };
 
 module.exports = { protect };

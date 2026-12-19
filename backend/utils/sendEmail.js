@@ -11,7 +11,7 @@ const sendEmail = async ({ email, subject, message }) => {
     });
 
     const mailOptions = {
-      from: `"ShopNest Support" <${process.env.GMAIL_USER}>`,
+      from: `"Cartify Support" <${process.env.GMAIL_USER}>`,
       to: email,
       subject: subject,
       html: message,

@@ -102,6 +102,9 @@ const changePassword = async (req, res) => {
     throw v.bad('Current password is required');
   }
   const newPassword = v.password(req.body.newPassword, 'New password');
+  if (newPassword === req.body.currentPassword) {
+    throw v.bad('Choose a password different from your current one');
+  }
 
   const user = await User.findById(req.user._id).select('+password');
   if (!(await bcrypt.compare(req.body.currentPassword, user.password))) {

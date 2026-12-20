@@ -302,6 +302,31 @@ describe('profile management', () => {
   });
 });
 
+describe('password change validation', () => {
+  const change = (auth, body) => request(app).put('/api/auth/me/password').set('Authorization', auth).send(body);
+
+  test('rejects reusing the current password', async () => {
+    const { password, auth } = await createUser();
+    const res = await change(auth, { currentPassword: password, newPassword: password });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/different/);
+  });
+
+  test('rejects weak or missing passwords without touching the account', async () => {
+    const { user, password, auth } = await createUser();
+    expect((await change(auth, { currentPassword: password, newPassword: 'short1' })).status).toBe(400);
+    expect((await change(auth, { currentPassword: password, newPassword: 'lettersonly' })).status).toBe(400);
+    expect((await change(auth, { newPassword: 'NewSecret99' })).status).toBe(400);
+    expect((await change(auth, { currentPassword: { $ne: '' }, newPassword: 'NewSecret99' })).status).toBe(400);
+    const login = await request(app).post('/api/auth/login').send({ email: user.email, password });
+    expect(login.status).toBe(200);
+  });
+
+  test('requires authentication', async () => {
+    expect((await request(app).put('/api/auth/me/password').send({})).status).toBe(401);
+  });
+});
+
 describe('admin authorization', () => {
   test('regular users get 403 from admin endpoints', async () => {
     const { auth } = await createUser();

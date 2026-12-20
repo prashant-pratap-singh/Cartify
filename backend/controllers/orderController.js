@@ -1,7 +1,8 @@
 const Order = require('../models/Order');
 const AppError = require('../utils/AppError');
 const v = require('../utils/validate');
-const { pagination, paged } = require('../utils/query');
+const User = require('../models/User');
+const { pagination, paged, escapeRegex, dateRange } = require('../utils/query');
 const orderService = require('../services/orderService');
 const { priceCart } = require('../services/pricingService');
 
@@ -65,12 +66,36 @@ const cancelOrder = async (req, res) => {
 };
 
 // Admin: all orders, newest first, optional status filter.
+// Admin search: full order id, the 8-character short id customers see,
+// a Razorpay payment/order id, or the customer's name/email.
+async function orderSearchClauses(search) {
+  const clauses = [];
+  if (/^[a-f\d]{24}$/i.test(search)) clauses.push({ _id: search });
+  else if (/^#?[a-f\d]{6,23}$/i.test(search)) {
+    const hex = search.replace('#', '').toLowerCase();
+    clauses.push({ $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: `${hex}$` } } });
+  }
+  if (/^(pay|order)_[A-Za-z0-9]+$/.test(search)) {
+    clauses.push({ 'payment.razorpayPaymentId': search }, { 'payment.razorpayOrderId': search });
+  }
+  const re = new RegExp(escapeRegex(search), 'i');
+  const customers = await User.find({ $or: [{ name: re }, { email: re }] }).select('_id').limit(200);
+  if (customers.length) clauses.push({ userId: { $in: customers.map((u) => u._id) } });
+  // Nothing can match: a clause no document satisfies.
+  return clauses.length ? clauses : [{ _id: null }];
+}
+
 const getOrders = async (req, res) => {
   const { page, limit, skip } = pagination(req.query, { defaultLimit: 20, maxLimit: 100 });
   const filter = {};
   const status = v.oneOf(req.query.status, 'status', Order.STATUSES, { required: false });
   if (status) filter.status = status;
   if (req.query.refund === 'failed') filter['payment.refundStatus'] = 'failed';
+  const created = dateRange(req.query);
+  if (created) filter.createdAt = created;
+
+  const search = v.string(req.query.search, 'search', { required: false, max: 100 });
+  if (search) filter.$or = await orderSearchClauses(search);
 
   const [orders, total] = await Promise.all([
     Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('userId', 'name email'),

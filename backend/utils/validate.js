@@ -66,4 +66,17 @@ function oneOf(value, field, allowed, { required = true } = {}) {
   return value;
 }
 
-module.exports = { string, email, password, number, objectId, oneOf, bad };
+// ISO 8601 date (YYYY-MM-DD) or date-time. Returns a Date.
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
+function date(value, field, { required = true } = {}) {
+  if (isMissing(value)) {
+    if (required) throw bad(`${field} is required`);
+    return undefined;
+  }
+  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) throw bad(`${field} must be a date (YYYY-MM-DD)`);
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) throw bad(`${field} must be a valid date`);
+  return d;
+}
+
+module.exports = { string, email, password, number, objectId, oneOf, date, bad };

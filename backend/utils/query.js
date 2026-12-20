@@ -18,4 +18,24 @@ const paged = (key, items, { page, limit }, total) => ({
 /** Escape user input before building a RegExp from it (no regex injection). */
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-module.exports = { pagination, paged, escapeRegex };
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isDateOnly = (s) => typeof s === 'string' && s.length === 10;
+
+/**
+ * Read ?from and ?to into a Mongo range. A date-only `to` includes that whole
+ * day (dates are UTC). Returns undefined when neither is given.
+ */
+function dateRange(query, { maxDays } = {}) {
+  const from = v.date(query.from, 'from', { required: false });
+  let to = v.date(query.to, 'to', { required: false });
+  if (to && isDateOnly(query.to)) to = new Date(to.getTime() + DAY_MS);
+  if (from && to && from >= to) throw v.bad('from must be before to');
+  if (maxDays && from && to && to - from > maxDays * DAY_MS) throw v.bad(`Choose a range of at most ${maxDays} days`);
+  if (!from && !to) return undefined;
+  const range = {};
+  if (from) range.$gte = from;
+  if (to) range.$lt = to;
+  return range;
+}
+
+module.exports = { pagination, paged, escapeRegex, dateRange, DAY_MS };

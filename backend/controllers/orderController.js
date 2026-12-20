@@ -1,6 +1,7 @@
 const Order = require('../models/Order');
 const AppError = require('../utils/AppError');
 const v = require('../utils/validate');
+const { pagination, paged } = require('../utils/query');
 const orderService = require('../services/orderService');
 const { priceCart } = require('../services/pricingService');
 
@@ -11,12 +12,6 @@ async function loadAccessibleOrder(req) {
   // 404 rather than 403 so order ids of other users can't be probed.
   if (!order || !isOwnerOrAdmin(order, req.user)) throw new AppError(404, 'Order not found');
   return order;
-}
-
-function pagination(query, { defaultLimit = 10, maxLimit = 50 } = {}) {
-  const page = v.number(query.page, 'page', { required: false, min: 1, integer: true }) || 1;
-  const limit = v.number(query.limit, 'limit', { required: false, min: 1, max: maxLimit, integer: true }) || defaultLimit;
-  return { page, limit, skip: (page - 1) * limit };
 }
 
 // POST /api/orders/quote: reprice a cart against current prices and stock.
@@ -49,7 +44,7 @@ const getMyOrders = async (req, res) => {
     Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
     Order.countDocuments(filter),
   ]);
-  res.json({ orders, page, pages: Math.max(1, Math.ceil(total / limit)), total });
+  res.json(paged('orders', orders, { page, limit }, total));
 };
 
 const getOrderById = async (req, res) => {
@@ -81,7 +76,7 @@ const getOrders = async (req, res) => {
     Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('userId', 'name email'),
     Order.countDocuments(filter),
   ]);
-  res.json({ orders, page, pages: Math.max(1, Math.ceil(total / limit)), total });
+  res.json(paged('orders', orders, { page, limit }, total));
 };
 
 const updateOrderStatus = async (req, res) => {

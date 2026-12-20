@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Review = require('../models/Review');
 const AppError = require('../utils/AppError');
 const v = require('../utils/validate');
+const { pagination, paged, escapeRegex } = require('../utils/query');
 const { uploadImage, deleteImage } = require('../services/imageService');
 
 const SORTS = {
@@ -13,8 +14,6 @@ const SORTS = {
   name: { name: 1 },
 };
 const MAX_LIMIT = 48;
-
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const getProducts = async (req, res) => {
   const q = req.query;
@@ -40,15 +39,14 @@ const getProducts = async (req, res) => {
   if (q.inStock === 'true') filter.stock = { $gt: 0 };
 
   const sortKey = v.oneOf(q.sort, 'sort', Object.keys(SORTS), { required: false }) || 'newest';
-  const page = v.number(q.page, 'page', { required: false, min: 1, integer: true }) || 1;
-  const limit = v.number(q.limit, 'limit', { required: false, min: 1, max: MAX_LIMIT, integer: true }) || 12;
+  const { page, limit, skip } = pagination(q, { defaultLimit: 12, maxLimit: MAX_LIMIT });
 
   const [products, total] = await Promise.all([
-    Product.find(filter).sort(SORTS[sortKey]).skip((page - 1) * limit).limit(limit),
+    Product.find(filter).sort(SORTS[sortKey]).skip(skip).limit(limit),
     Product.countDocuments(filter),
   ]);
 
-  res.json({ products, page, pages: Math.max(1, Math.ceil(total / limit)), total });
+  res.json(paged('products', products, { page, limit }, total));
 };
 
 const getCategories = async (req, res) => {

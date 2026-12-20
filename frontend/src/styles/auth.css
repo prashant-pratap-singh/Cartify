@@ -1,75 +1,65 @@
-.auth-container {
+.auth-page {
   display: flex;
   justify-content: center;
-  align-items: center;
-  min-height: 70vh;
+  align-items: flex-start;
+  padding: 24px 0;
+  min-height: 60vh;
 }
 
-.auth-form {
-  background: #18181b;
-  padding: 40px;
-  border-radius: 16px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+.auth-card {
   width: 100%;
   max-width: 420px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 32px;
+}
+
+.auth-card h1 {
+  font-size: 1.6rem;
+  margin-bottom: 6px;
+}
+
+.auth-card > p.muted {
+  margin-bottom: 24px;
+}
+
+.auth-footer {
+  margin-top: 20px;
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.otp-input {
+  font-size: 1.6rem;
+  letter-spacing: 0.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.password-field {
   position: relative;
-  overflow: hidden;
 }
 
-.auth-form::before {
-  content: '';
+.password-field .input {
+  padding-right: 64px;
+}
+
+.password-toggle {
   position: absolute;
-  top: 0;
-  left: -50%;
-  width: 200%;
-  height: 4px;
-  background: linear-gradient(90deg, transparent, #f97316, transparent);
-  animation: shimmer 3s infinite linear;
-}
-
-@keyframes shimmer {
-  0% { transform: translateX(-50%); }
-  100% { transform: translateX(50%); }
-}
-
-.auth-form h2 {
-  text-align: center;
-  font-size: 2rem;
-  color: #fff;
-  margin-bottom: 10px;
-}
-
-.auth-form input {
-  padding: 15px;
-  background: #09090b;
-  border: 1px solid #27272a;
-  border-radius: 8px;
-  font-size: 15px;
-  color: #fff;
-  outline: none;
-  transition: all 0.3s ease;
-}
-
-.auth-form input:focus {
-  border-color: #f97316;
-  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.2);
-}
-
-.auth-form p {
-  text-align: center;
-  margin-top: 15px;
-  color: #a1a1aa;
-}
-
-.auth-form a {
-  color: #f97316;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
   font-weight: 600;
+  padding: 6px 8px;
+  cursor: pointer;
 }
 
-.auth-form a:hover {
-  text-decoration: underline;
+@media (max-width: 480px) {
+  .auth-card { padding: 24px 20px; border: 0; background: transparent; }
 }

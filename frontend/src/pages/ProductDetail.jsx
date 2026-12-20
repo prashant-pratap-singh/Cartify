@@ -1,87 +1,191 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { api } from '../api/client';
+import { useApi } from '../hooks/useApi';
 import { addToCart } from '../redux/cartSlice';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { ErrorState, Loader } from '../components/Feedback';
+import { LOW_STOCK, WishlistButton } from '../components/ProductCard';
+import { StarInput, StarRating } from '../components/StarRating';
+import { formatDate, formatPrice } from '../utils/format';
 import '../styles/product.css';
 
-const ProductDetail = () => {
-  const { id } = useParams();
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const dispatch = useDispatch();
+const MAX_PER_ORDER = 10;
 
-  useEffect(() => {
-    const fetchProduct = async () => {
-      try {
-        const res = await fetch(`/api/products/${id}`);
-        const data = await res.json();
-        setProduct(data);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProduct();
-  }, [id]);
+function QuantityStepper({ value, max, onChange }) {
+  return (
+    <div className="qty-stepper" role="group" aria-label="Quantity">
+      <button type="button" onClick={() => onChange(value - 1)} disabled={value <= 1} aria-label="Decrease quantity">−</button>
+      <output aria-live="polite">{value}</output>
+      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label="Increase quantity">+</button>
+    </div>
+  );
+}
 
-  const handleAddToCart = () => {
-    if (product) {
-      dispatch(addToCart({
-        productId: product._id,
-        name: product.name,
-        price: product.price,
-        imageUrl: product.imageUrl,
-        qty: 1
-      }));
-      alert('Successfully added to your cart!');
+function StockNote({ stock }) {
+  if (stock <= 0) return <p className="stock-note out">Out of stock</p>;
+  if (stock <= LOW_STOCK) return <p className="stock-note low">Only {stock} left in stock</p>;
+  return <p className="stock-note in">In stock</p>;
+}
+
+function Reviews({ productId, onChanged }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const reviews = useApi(`/products/${productId}/reviews`);
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!rating) return setError('Choose a star rating');
+    setError('');
+    setSubmitting(true);
+    try {
+      await api(`/products/${productId}/reviews`, { method: 'POST', body: { rating, comment } });
+      toast.success('Thanks for your review!');
+      setComment('');
+      setRating(0);
+      reviews.reload();
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  if (loading) return <div style={{ textAlign: 'center', margin: '100px', color: '#f97316' }}>Loading Product...</div>;
-  if (!product) return <div style={{ textAlign: 'center', margin: '100px', color: '#ef4444' }}>Product Not Found</div>;
+  const list = reviews.data || [];
+  return (
+    <section className="reviews" aria-labelledby="reviews-heading">
+      <div className="card">
+        <h2 id="reviews-heading" className="card-title">Write a review</h2>
+        {user ? (
+          <form className="form" onSubmit={submit}>
+            {error && <div className="alert alert-error" role="alert">{error}</div>}
+            <div className="field">
+              <span className="label" id="rating-label">Your rating</span>
+              <StarInput id="rating-label" value={rating} onChange={setRating} />
+            </div>
+            <div className="field">
+              <label htmlFor="review-comment">Your review</label>
+              <textarea id="review-comment" className="textarea" maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} required />
+            </div>
+            <button type="submit" className="btn" disabled={submitting || !comment.trim()}>
+              {submitting ? 'Posting…' : 'Post review'}
+            </button>
+            <p className="subtle">You can review products once they've been delivered to you.</p>
+          </form>
+        ) : (
+          <p className="muted"><Link to="/login" className="link">Log in</Link> to review products you've bought.</p>
+        )}
+      </div>
+
+      <div>
+        <h2 className="card-title">Customer reviews</h2>
+        {reviews.loading && <Loader label="Loading reviews…" />}
+        {reviews.error && <ErrorState message={reviews.error.message} onRetry={reviews.reload} />}
+        {!reviews.loading && !reviews.error && list.length === 0 && <p className="muted">No reviews yet.</p>}
+        <div className="review-list">
+          {list.map((r) => (
+            <article key={r._id} className="review">
+              <header>
+                <div className="stack-sm">
+                  <strong>{r.name}</strong>
+                  <StarRating value={r.rating} />
+                </div>
+                <time className="subtle" dateTime={r.updatedAt}>{formatDate(r.updatedAt)}</time>
+              </header>
+              <p>{r.comment}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const ProductDetail = () => {
+  const { id } = useParams();
+  const dispatch = useDispatch();
+  const toast = useToast();
+  const { data: product, error, loading, reload } = useApi(`/products/${id}`);
+  const inCart = useSelector((s) => s.cart.cartItems.find((i) => i.productId === id)?.qty || 0);
+  const [qty, setQty] = useState(1);
+
+  if (loading) return <Loader label="Loading product…" />;
+  if (error) {
+    return error.status === 404 || error.status === 400 ? (
+      <div className="empty-state">
+        <h3>Product not found</h3>
+        <p>It may have been removed from the store.</p>
+        <Link to="/shop" className="btn">Back to shop</Link>
+      </div>
+    ) : (
+      <ErrorState message={error.message} onRetry={reload} />
+    );
+  }
+  if (!product) return null;
+
+  const maxQty = Math.max(0, Math.min(product.stock, MAX_PER_ORDER) - inCart);
+  const soldOut = product.stock <= 0;
+
+  const handleAdd = () => {
+    dispatch(addToCart({
+      productId: product._id,
+      name: product.name,
+      price: product.price,
+      imageUrl: product.imageUrl,
+      stock: product.stock,
+      qty,
+    }));
+    toast.success(`${qty} × ${product.name} added to cart`);
+    setQty(1);
+  };
 
   return (
-    <div className="product-detail-wrapper" style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px' }}>
-      
-      {/* Breadcrumb Navigation */}
-      <div style={{ color: '#a1a1aa', marginBottom: '20px', fontSize: '0.95rem' }}>
-        <Link to="/" style={{ color: '#f97316' }}>Home</Link> / <Link to="/shop" style={{ color: '#f97316' }}>Shop</Link> / {product.category} / <span style={{ color: '#fff' }}>{product.name}</span>
-      </div>
+    <>
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link to="/">Home</Link> /
+        <Link to="/shop">Shop</Link> /
+        <Link to={`/shop?category=${encodeURIComponent(product.category)}`}>{product.category}</Link>
+      </nav>
 
       <div className="product-detail">
-        {/* Left Side: Image */}
-        <div className="detail-image-container">
-          <img src={product.imageUrl} alt={product.name} className="detail-image" />
-        </div>
+        <img src={product.imageUrl} alt={product.name} className="detail-image" />
 
-        {/* Right Side: Information Block */}
         <div className="detail-info">
-          
-          <h2 style={{ fontSize: '2.8rem', marginBottom: '10px' }}>{product.name}</h2>
-
-          <p className="detail-price" style={{ fontSize: '2.5rem', margin: '15px 0' }}>₹{product.price.toFixed(2)}</p>
-
-          {/* Description */}
-          <div style={{ marginBottom: '25px' }}>
-            <h4 style={{ color: '#fff', marginBottom: '10px' }}>Product Description</h4>
-            <p style={{ color: '#a1a1aa', lineHeight: '1.8' }}>{product.description}</p>
+          <div className="row-between">
+            <span className="product-category">{product.category}</span>
+            <WishlistButton product={product} />
           </div>
+          <h1>{product.name}</h1>
+          {product.numReviews > 0 && <StarRating value={product.ratings} count={product.numReviews} />}
+          <p className="detail-price price">{formatPrice(product.price)}</p>
+          <StockNote stock={product.stock} />
 
-          {/* Cart & Stock Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-            <button onClick={handleAddToCart} className="btn" style={{ flexGrow: '1', padding: '18px', fontSize: '1.2rem' }}>
-              Add to Shopping Cart
+          <div className="buy-box">
+            {!soldOut && maxQty > 0 && <QuantityStepper value={Math.min(qty, maxQty)} max={maxQty} onChange={setQty} />}
+            <button type="button" className="btn btn-lg" onClick={handleAdd} disabled={soldOut || maxQty === 0}>
+              {soldOut ? 'Out of stock' : maxQty === 0 ? 'Maximum in cart' : 'Add to cart'}
             </button>
+            {inCart > 0 && <Link to="/cart" className="link subtle" style={{ width: '100%' }}>{inCart} in your cart. View cart</Link>}
           </div>
-          
-          <p style={{ marginTop: '20px', color: product.stock > 0 ? '#10b981' : '#ef4444', fontWeight: '600' }}>
-            {product.stock > 0 ? `● In Stock (${product.stock} units available)` : `● Temporarily Out of Stock`}
-          </p>
 
+          <p className="subtle">Free shipping on orders from ₹999. 30-day returns.</p>
+
+          <div>
+            <h2 className="card-title">About this product</h2>
+            <p className="detail-description">{product.description}</p>
+          </div>
         </div>
       </div>
-    </div>
+
+      <Reviews productId={product._id} onChanged={reload} />
+    </>
   );
 };
 

@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import { RequireAdmin, RequireAuth } from './components/RouteGuards';
@@ -16,12 +16,16 @@ import About from './pages/About';
 import Disclaimer from './pages/Disclaimer';
 import ReturnPolicy from './pages/ReturnPolicy';
 import NotFound from './pages/NotFound';
+import Wishlist from './pages/Wishlist';
 import AdminDashboard from './admin/AdminDashboard';
 import AddProduct from './admin/AddProduct';
 import AdminProducts from './admin/AdminProducts';
 import EditProduct from './admin/EditProduct';
 import AdminOrders from './admin/AdminOrders';
 import AdminUsers from './admin/AdminUsers';
+
+// Remount per product so local state (quantity, review form) resets.
+const ProductPage = () => <ProductDetail key={useParams().id} />;
 
 const authed = (el) => <RequireAuth>{el}</RequireAuth>;
 const admin = (el) => <RequireAdmin>{el}</RequireAdmin>;
@@ -35,13 +39,14 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/shop" element={<Shop />} />
-          <Route path="/product/:id" element={<ProductDetail />} />
+          <Route path="/product/:id" element={<ProductPage />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/checkout" element={authed(<Checkout />)} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/profile" element={authed(<Profile />)} />
+          <Route path="/wishlist" element={authed(<Wishlist />)} />
           <Route path="/ordersuccess" element={authed(<OrderSuccess />)} />
           <Route path="/about" element={<About />} />
           <Route path="/disclaimer" element={<Disclaimer />} />

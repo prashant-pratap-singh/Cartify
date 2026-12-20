@@ -367,7 +367,7 @@ describe('admin authorization', () => {
     const { auth } = await createAdmin();
     const res = await request(app).get('/api/auth/users').set('Authorization', auth);
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(2);
-    res.body.forEach((u) => expect(u.password).toBeUndefined());
+    expect(res.body.users).toHaveLength(2);
+    res.body.users.forEach((u) => expect(u.password).toBeUndefined());
   });
 });

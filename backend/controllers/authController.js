@@ -119,11 +119,6 @@ const changePassword = async (req, res) => {
   res.json(authPayload(user));
 };
 
-const getUsers = async (req, res) => {
-  const users = await User.find({}).sort({ createdAt: -1 });
-  res.json(users);
-};
-
 module.exports = {
   registerUser,
   verifyEmail,
@@ -132,5 +127,4 @@ module.exports = {
   getMe,
   updateMe,
   changePassword,
-  getUsers,
 };

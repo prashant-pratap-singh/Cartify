@@ -42,6 +42,10 @@ const userSchema = new mongoose.Schema({
   passwordChangedAt: { type: Date, select: false },
 }, { timestamps: true });
 
+// Admin user list: newest first, optionally filtered by role.
+userSchema.index({ role: 1, createdAt: -1 });
+userSchema.index({ createdAt: -1 });
+
 userSchema.set('toJSON', {
   transform(doc, ret) {
     delete ret.password;

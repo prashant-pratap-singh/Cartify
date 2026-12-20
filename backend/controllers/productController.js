@@ -6,12 +6,14 @@ const v = require('../utils/validate');
 const { pagination, paged, escapeRegex } = require('../utils/query');
 const { uploadImage, deleteImage } = require('../services/imageService');
 
+// Every sort ends with the unique _id: MongoDB does not order ties, so
+// without it skip/limit pagination can repeat or skip products.
 const SORTS = {
-  newest: { createdAt: -1 },
-  price_asc: { price: 1, createdAt: -1 },
-  price_desc: { price: -1, createdAt: -1 },
-  rating: { ratings: -1, numReviews: -1 },
-  name: { name: 1 },
+  newest: { createdAt: -1, _id: -1 },
+  price_asc: { price: 1, createdAt: -1, _id: -1 },
+  price_desc: { price: -1, createdAt: -1, _id: -1 },
+  rating: { ratings: -1, numReviews: -1, _id: -1 },
+  name: { name: 1, _id: 1 },
 };
 const MAX_LIMIT = 48;
 

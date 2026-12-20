@@ -42,7 +42,7 @@ const getMyOrders = async (req, res) => {
   const { page, limit, skip } = pagination(req.query);
   const filter = { userId: req.user._id };
   const [orders, total] = await Promise.all([
-    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
     Order.countDocuments(filter),
   ]);
   res.json(paged('orders', orders, { page, limit }, total));
@@ -98,7 +98,7 @@ const getOrders = async (req, res) => {
   if (search) filter.$or = await orderSearchClauses(search);
 
   const [orders, total] = await Promise.all([
-    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('userId', 'name email'),
+    Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).populate('userId', 'name email'),
     Order.countDocuments(filter),
   ]);
   res.json(paged('orders', orders, { page, limit }, total));

@@ -215,3 +215,31 @@ describe('admin product management', () => {
     expect((await request(app).delete(`/api/products/${p._id}`).set('Authorization', auth)).status).toBe(404);
   });
 });
+
+describe('stable pagination', () => {
+  // Every product shares the sort value, so only a tiebreaker keeps pages
+  // from overlapping or skipping items.
+  const walk = async (sort, total, limit) => {
+    const seen = [];
+    for (let page = 1; page <= Math.ceil(total / limit); page += 1) {
+      const res = await request(app).get(`/api/products?sort=${sort}&limit=${limit}&page=${page}`);
+      expect(res.status).toBe(200);
+      seen.push(...res.body.products.map((p) => p._id));
+    }
+    return seen;
+  };
+
+  test.each(['newest', 'price_asc', 'price_desc', 'rating', 'name'])(
+    'sort=%s visits every product exactly once across pages',
+    async (sort) => {
+      const created = new Date('2026-01-01T00:00:00Z');
+      await Product.insertMany(Array.from({ length: 25 }, () => ({
+        name: 'Same name', description: 'd', price: 100, category: 'General', stock: 5,
+        imageUrl: 'https://example.com/p.jpg', createdAt: created, updatedAt: created, ratings: 4, numReviews: 2,
+      })));
+      const seen = await walk(sort, 25, 7);
+      expect(seen).toHaveLength(25);
+      expect(new Set(seen).size).toBe(25);
+    }
+  );
+});

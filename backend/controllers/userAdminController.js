@@ -25,7 +25,7 @@ const listUsers = async (req, res) => {
   if (verified) filter.isVerified = verified === 'true';
 
   const [users, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    User.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
     User.countDocuments(filter),
   ]);
 

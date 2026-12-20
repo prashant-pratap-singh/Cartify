@@ -1,5 +1,6 @@
 const Product = require('../models/Product');
 const User = require('../models/User');
+const Review = require('../models/Review');
 const AppError = require('../utils/AppError');
 const v = require('../utils/validate');
 const { uploadImage, deleteImage } = require('../services/imageService');
@@ -136,6 +137,7 @@ const deleteProduct = async (req, res) => {
   const product = await Product.findByIdAndDelete(v.objectId(req.params.id, 'product id'));
   if (!product) throw new AppError(404, 'Product not found');
   await User.updateMany({ wishlist: product._id }, { $pull: { wishlist: product._id } });
+  await Review.deleteMany({ productId: product._id });
   await deleteImage(product.imagePublicId);
   res.json({ message: 'Product removed' });
 };

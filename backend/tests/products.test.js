@@ -183,6 +183,26 @@ describe('admin product management', () => {
     expect(destroy).toHaveBeenCalledWith('cartify/products/old');
   });
 
+  test('a failed update removes the newly uploaded image and keeps the old one', async () => {
+    jest.spyOn(cloudinary, 'isCloudinaryConfigured').mockReturnValue(true);
+    jest.spyOn(cloudinary.uploader, 'upload_stream').mockImplementation((opts, cb) => ({
+      end: () => cb(null, { secure_url: 'https://res.cloudinary.com/demo/new.png', public_id: 'cartify/products/new' }),
+    }));
+    const destroy = jest.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });
+    const p = await createProduct({ imagePublicId: 'cartify/products/old' });
+    const { auth } = await createAdmin();
+    jest.spyOn(Product.prototype, 'save').mockRejectedValueOnce(new Error('database unavailable'));
+
+    const res = await request(app)
+      .put(`/api/products/${p._id}`)
+      .set('Authorization', auth)
+      .attach('image', PNG, { filename: 'a.png', contentType: 'image/png' });
+    expect(res.status).toBe(500);
+    expect(destroy).toHaveBeenCalledWith('cartify/products/new');
+    expect(destroy).not.toHaveBeenCalledWith('cartify/products/old');
+    expect((await Product.findById(p._id)).imagePublicId).toBe('cartify/products/old');
+  });
+
   test('delete removes the product and its image', async () => {
     jest.spyOn(cloudinary, 'isCloudinaryConfigured').mockReturnValue(true);
     const destroy = jest.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });

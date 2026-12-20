@@ -128,7 +128,14 @@ const updateProduct = async (req, res) => {
     replacedImage = true;
   }
 
-  const updated = await product.save();
+  let updated;
+  try {
+    updated = await product.save();
+  } catch (err) {
+    // Don't leave the just-uploaded file orphaned in Cloudinary.
+    if (req.file) await deleteImage(product.imagePublicId);
+    throw err;
+  }
   if (replacedImage) await deleteImage(previousPublicId);
   res.json(updated);
 };

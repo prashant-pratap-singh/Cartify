@@ -15,7 +15,7 @@ const {
   deleteAddress,
   setDefaultAddress,
 } = require('../controllers/addressController');
-const { listUsers } = require('../controllers/userAdminController');
+const { listUsers, setUserRole } = require('../controllers/userAdminController');
 const { protect } = require('../middleware/authMiddleware');
 const { admin } = require('../middleware/adminMiddleware');
 const { authLimiter } = require('../middleware/rateLimiters');
@@ -35,5 +35,6 @@ router.route('/me/addresses/:id').put(protect, updateAddress).delete(protect, de
 router.put('/me/addresses/:id/default', protect, setDefaultAddress);
 
 router.get('/users', protect, admin, listUsers);
+router.put('/users/:id/role', protect, admin, setUserRole);
 
 module.exports = router;

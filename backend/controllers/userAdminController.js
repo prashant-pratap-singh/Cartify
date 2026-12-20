@@ -1,6 +1,7 @@
 // Admin-only user management. Routes are mounted behind protect + admin.
 const User = require('../models/User');
 const Order = require('../models/Order');
+const AppError = require('../utils/AppError');
 const v = require('../utils/validate');
 const { pagination, paged, escapeRegex } = require('../utils/query');
 
@@ -51,4 +52,33 @@ const listUsers = async (req, res) => {
   res.json(paged('users', rows, { page, limit }, total));
 };
 
-module.exports = { listUsers };
+// PUT /api/auth/users/:id/role { role: 'user' | 'admin' }
+const setUserRole = async (req, res) => {
+  const id = v.objectId(req.params.id, 'user id');
+  const role = v.oneOf(req.body.role, 'role', ['user', 'admin']);
+
+  if (String(req.user._id) === id) {
+    throw new AppError(400, 'You cannot change your own role', 'SELF_ROLE_CHANGE');
+  }
+
+  const target = await User.findById(id);
+  if (!target) throw new AppError(404, 'User not found');
+  if (target.role === role) return res.json(target);
+  if (role === 'admin' && !target.isVerified) {
+    throw new AppError(400, 'Only verified accounts can be made administrators', 'NOT_VERIFIED');
+  }
+
+  const updated = await User.findOneAndUpdate({ _id: id, role: target.role }, { $set: { role } }, { returnDocument: 'after' });
+  if (!updated) throw new AppError(409, 'This user was just updated. Please refresh and try again', 'CONFLICT');
+
+  // Never leave the store without an administrator, even if two admins
+  // demote each other at the same moment: undo the change if it did.
+  if (role === 'user' && (await User.countDocuments({ role: 'admin' })) === 0) {
+    await User.updateOne({ _id: id }, { $set: { role: 'admin' } });
+    throw new AppError(409, 'At least one administrator is required', 'LAST_ADMIN');
+  }
+
+  res.json(updated);
+};
+
+module.exports = { listUsers, setUserRole };

@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import PasswordInput from '../components/PasswordInput';
+import AddressBook from '../components/AddressBook';
 import '../styles/auth.css';
 import '../styles/profile.css';
 
@@ -191,6 +192,7 @@ const Profile = () => {
 
         <div className="account-main">
           <AccountDetails />
+          <AddressBook />
           <ChangePassword />
         </div>
       </div>

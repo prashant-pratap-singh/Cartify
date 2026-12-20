@@ -1,0 +1,60 @@
+/* Profile / account pages */
+
+.account-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.account-side { display: flex; flex-direction: column; gap: 16px; }
+
+.account-identity { display: flex; gap: 14px; align-items: center; }
+.avatar {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+.account-identity .email { color: var(--text-muted); font-size: 0.9rem; word-break: break-all; }
+
+.account-links { display: flex; flex-direction: column; gap: 2px; padding: 10px; }
+.account-links a {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.account-links a:hover { background: var(--surface-2); color: var(--text); }
+
+.account-main { display: flex; flex-direction: column; gap: 20px; }
+
+.detail-list { display: grid; grid-template-columns: 140px 1fr; gap: 10px 16px; margin: 0; }
+.detail-list dt { color: var(--text-subtle); font-size: 0.9rem; }
+.detail-list dd { margin: 0; overflow-wrap: anywhere; }
+
+.address-book { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.address-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+.address-card.is-default { border-color: var(--accent); }
+.address-card strong { color: var(--text); }
+.address-card .row { margin-top: auto; padding-top: 8px; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 860px) {
+  .account-layout { grid-template-columns: 1fr; }
+  .detail-list { grid-template-columns: 1fr; gap: 2px; }
+  .detail-list dd { margin-bottom: 10px; }
+}

@@ -1,96 +1,117 @@
-import React, { useEffect, useState, useContext } from 'react';
-import { AuthContext } from '../context/AuthContext';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import '../styles/profile.css';
 
-const Profile = () => {
-  const { user, logout } = useContext(AuthContext);
-  const navigate = useNavigate();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+function AccountDetails() {
+  const { user, updateUser } = useAuth();
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(user.name);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!user) {
-      navigate('/login');
+  const save = async (e) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed.length < 1 || trimmed.length > 80) {
+      setError('Enter a name of up to 80 characters');
       return;
     }
-    const fetchMyOrders = async () => {
-      try {
-        const res = await fetch('/api/orders/myorders', {
-          headers: { Authorization: `Bearer ${user.token}` }
-        });
-        const data = await res.json();
-        if (res.ok) {
-          setOrders(Array.isArray(data) ? data : []);
-        } else {
-          // Token obsolete or 401: clear and bounce
-          if (res.status === 401) {
-             logout();
-             navigate('/login');
-          }
-          setOrders([]);
-        }
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchMyOrders();
-  }, [user, navigate]);
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+    setSaving(true);
+    setError('');
+    try {
+      const me = await api('/auth/me', { method: 'PUT', body: { name: trimmed } });
+      updateUser({ name: me.name });
+      setEditing(false);
+      toast.success('Name updated');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const containerStyle = { maxWidth: '1000px', margin: '40px auto', padding: '30px', background: '#18181b', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)', color: '#fafafa' };
-  const badgeStyle = { background: 'rgba(249,115,22,0.1)', color: '#f97316', padding: '6px 12px', borderRadius: '8px', fontSize: '0.9rem', fontWeight: 'bold', display: 'inline-block' };
-
-  if (!user) return null;
-
   return (
-    <div style={containerStyle}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '30px', marginBottom: '30px' }}>
-        <div>
-          <h2 style={{ color: '#fff', fontSize: '2.2rem', marginBottom: '10px' }}>My Profile</h2>
-          <p style={{ color: '#a1a1aa', fontSize: '1.2rem', marginBottom: '5px' }}><strong>Name:</strong> {user.name}</p>
-          <p style={{ color: '#a1a1aa', fontSize: '1.2rem', marginBottom: '15px' }}><strong>Email:</strong> {user.email}</p>
-          <span style={badgeStyle}>Account Type: {user.role.toUpperCase()}</span>
-        </div>
-        <button onClick={handleLogout} className="btn" style={{ background: '#ef4444', boxShadow: 'none' }}>Logout</button>
+    <section className="card" aria-labelledby="account-heading">
+      <div className="row-between">
+        <h2 id="account-heading" className="card-title">Account details</h2>
+        {!editing && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setName(user.name); setEditing(true); }}>
+            Edit name
+          </button>
+        )}
       </div>
 
-      <h3 style={{ color: '#f97316', marginBottom: '20px', fontSize: '1.5rem' }}>Order History</h3>
-      {loading ? (
-        <p style={{ color: '#a1a1aa' }}>Fetching your orders...</p>
-      ) : orders.length === 0 ? (
-        <div style={{ background: '#09090b', padding: '30px', borderRadius: '8px', textAlign: 'center', border: '1px solid #27272a' }}>
-          <p style={{ color: '#a1a1aa', marginBottom: '15px' }}>You haven't placed any orders yet.</p>
-          <Link to="/shop" className="btn">Start Shopping</Link>
-        </div>
+      {editing ? (
+        <form className="form" onSubmit={save} noValidate>
+          <div className="field">
+            <label htmlFor="profile-name">Full name</label>
+            <input
+              id="profile-name"
+              className="input"
+              value={name}
+              maxLength={80}
+              autoComplete="name"
+              autoFocus
+              onChange={(e) => setName(e.target.value)}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'profile-name-error' : undefined}
+            />
+            {error && <span id="profile-name-error" className="error">{error}</span>}
+          </div>
+          <div className="row">
+            <button type="submit" className="btn" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => { setEditing(false); setError(''); }} disabled={saving}>Cancel</button>
+          </div>
+        </form>
       ) : (
-        <div style={{ display: 'grid', gap: '20px' }}>
-          {orders.map(order => (
-            <div key={order._id} style={{ background: '#09090b', padding: '20px', borderRadius: '12px', border: '1px solid #27272a', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '20px' }}>
-              <div>
-                <p style={{ color: '#a1a1aa', fontSize: '0.9rem', marginBottom: '5px' }}>Order ID: <span style={{ color: '#fff' }}>{order._id}</span></p>
-                <p style={{ color: '#a1a1aa', fontSize: '0.9rem', marginBottom: '5px' }}>Placed On: <span style={{ color: '#fff' }}>{new Date(order.createdAt).toLocaleDateString()}</span></p>
-                <p style={{ color: '#a1a1aa', fontSize: '0.9rem' }}>Total: <strong style={{ color: '#10b981' }}>₹{order.totalAmount.toFixed(2)}</strong></p>
-              </div>
-              <div>
-                <span style={{ 
-                  background: order.status === 'Delivered' ? 'rgba(16,185,129,0.1)' : order.status === 'Shipped' ? 'rgba(59,130,246,0.1)' : 'rgba(245,158,11,0.1)', 
-                  color: order.status === 'Delivered' ? '#10b981' : order.status === 'Shipped' ? '#3b82f6' : '#f59e0b',
-                  padding: '8px 16px', borderRadius: '20px', fontWeight: 'bold' 
-                }}>
-                  {order.status}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+        <dl className="detail-list">
+          <dt>Name</dt><dd>{user.name}</dd>
+          <dt>Email</dt><dd>{user.email}</dd>
+          <dt>Account type</dt><dd>{user.role === 'admin' ? 'Administrator' : 'Customer'}</dd>
+        </dl>
       )}
-    </div>
+    </section>
+  );
+}
+
+const Profile = () => {
+  const { user } = useAuth();
+  const initial = user.name.trim().charAt(0).toUpperCase() || '?';
+
+  return (
+    <>
+      <div className="page-header">
+        <div>
+          <h1>My account</h1>
+          <p>Manage your details, password and saved addresses.</p>
+        </div>
+      </div>
+
+      <div className="account-layout">
+        <aside className="account-side">
+          <div className="card account-identity">
+            <span className="avatar" aria-hidden="true">{initial}</span>
+            <div>
+              <strong>{user.name}</strong>
+              <div className="email">{user.email}</div>
+            </div>
+          </div>
+          <nav className="card account-links" aria-label="Account">
+            <Link to="/orders">My orders</Link>
+            <Link to="/wishlist">Wishlist</Link>
+            {user.role === 'admin' && <Link to="/admin">Admin dashboard</Link>}
+          </nav>
+        </aside>
+
+        <div className="account-main">
+          <AccountDetails />
+        </div>
+      </div>
+    </>
   );
 };
 

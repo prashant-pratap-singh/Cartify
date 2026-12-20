@@ -10,31 +10,13 @@ const AppError = require('../utils/AppError');
 const v = require('../utils/validate');
 const sendEmail = require('../utils/sendEmail');
 const escapeHtml = require('../utils/escapeHtml');
+const { readAddress } = require('../utils/address');
 const gateway = require('./razorpayService');
 const { priceCart, toPaise } = require('./pricingService');
 const { CURRENCY, PENDING_ORDER_TTL_MS } = require('../config/commerce');
 const { isTest } = require('../config/env');
 
 const AFTER = { returnDocument: 'after' };
-
-// ---------------------------------------------------------------- address --
-
-function readAddress(a) {
-  if (!a || typeof a !== 'object' || Array.isArray(a)) throw v.bad('Shipping address is required');
-  const phone = v.string(a.phone, 'Phone', { max: 20 });
-  if (!/^\+?[0-9][0-9\s-]{8,16}[0-9]$/.test(phone)) throw v.bad('Enter a valid phone number');
-  const postalCode = v.string(a.postalCode, 'Postal code', { max: 10 });
-  if (!/^[A-Za-z0-9][A-Za-z0-9 -]{2,9}$/.test(postalCode)) throw v.bad('Enter a valid postal code');
-  return {
-    fullName: v.string(a.fullName, 'Full name', { min: 2, max: 80 }),
-    phone,
-    street: v.string(a.street, 'Street address', { max: 200 }),
-    city: v.string(a.city, 'City', { max: 80 }),
-    state: v.string(a.state, 'State', { required: false, max: 80 }),
-    postalCode,
-    country: v.string(a.country, 'Country', { max: 60 }),
-  };
-}
 
 // ------------------------------------------------------------------ stock --
 
@@ -378,7 +360,6 @@ async function expirePendingOrders(now = new Date()) {
 }
 
 module.exports = {
-  readAddress,
   createOrder,
   paymentDetails,
   markOrderPaid,

@@ -24,6 +24,20 @@ const userSchema = new mongoose.Schema({
 
   wishlist: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }], default: [] },
 
+  addresses: {
+    type: [new mongoose.Schema({
+      fullName: { type: String, required: true },
+      phone: { type: String, required: true },
+      street: { type: String, required: true },
+      city: { type: String, required: true },
+      state: { type: String },
+      postalCode: { type: String, required: true },
+      country: { type: String, required: true },
+      isDefault: { type: Boolean, default: false },
+    })],
+    default: [],
+  },
+
   // Tokens issued before this moment are rejected (set on password change).
   passwordChangedAt: { type: Date, select: false },
 }, { timestamps: true });

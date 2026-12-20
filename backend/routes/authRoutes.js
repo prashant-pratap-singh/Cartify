@@ -9,6 +9,7 @@ const {
   changePassword,
   getUsers,
 } = require('../controllers/authController');
+const { listAddresses, addAddress, updateAddress, deleteAddress } = require('../controllers/addressController');
 const { protect } = require('../middleware/authMiddleware');
 const { admin } = require('../middleware/adminMiddleware');
 const { authLimiter } = require('../middleware/rateLimiters');
@@ -22,6 +23,9 @@ router.post('/login', authLimiter, loginUser);
 
 router.route('/me').get(protect, getMe).put(protect, updateMe);
 router.put('/me/password', protect, authLimiter, changePassword);
+
+router.route('/me/addresses').get(protect, listAddresses).post(protect, addAddress);
+router.route('/me/addresses/:id').put(protect, updateAddress).delete(protect, deleteAddress);
 
 router.get('/users', protect, admin, getUsers);
 

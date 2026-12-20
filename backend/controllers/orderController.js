@@ -1,59 +1,103 @@
 const Order = require('../models/Order');
-const sendEmail = require('../utils/sendEmail');
+const AppError = require('../utils/AppError');
+const v = require('../utils/validate');
+const orderService = require('../services/orderService');
+const { priceCart } = require('../services/pricingService');
 
-const addOrderItems = async (req, res) => {
-  const { items, totalAmount, address, paymentId } = req.body;
-  if (items && items.length === 0) {
-    return res.status(400).json({ message: 'No order items' });
-  } else {
-    const order = new Order({
-      userId: req.user._id,
-      items,
-      totalAmount,
-      address,
-      paymentId
-    });
-    const createdOrder = await order.save();
+const isOwnerOrAdmin = (order, user) => user.role === 'admin' || String(order.userId?._id || order.userId) === String(user._id);
 
-    // Send Order Confirmation Email
-    const message = `
-      <h2>Order Confirmation</h2>
-      <p>Hello ${req.user.name},</p>
-      <p>Your order has been successfully placed! Order ID: <strong>${createdOrder._id}</strong></p>
-      <p>Total Amount Paid: $${totalAmount.toFixed(2)}</p>
-      <p>It will be shipped to: ${address.street}, ${address.city}</p>
-      <p>Thank you for shopping with Cartify!</p>
-    `;
+async function loadAccessibleOrder(req) {
+  const order = await Order.findById(v.objectId(req.params.id, 'order id'));
+  // 404 rather than 403 so order ids of other users can't be probed.
+  if (!order || !isOwnerOrAdmin(order, req.user)) throw new AppError(404, 'Order not found');
+  return order;
+}
 
-    await sendEmail({
-      email: req.user.email,
-      subject: 'Cartify - Order Confirmation',
-      message
-    });
+function pagination(query, { defaultLimit = 10, maxLimit = 50 } = {}) {
+  const page = v.number(query.page, 'page', { required: false, min: 1, integer: true }) || 1;
+  const limit = v.number(query.limit, 'limit', { required: false, min: 1, max: maxLimit, integer: true }) || defaultLimit;
+  return { page, limit, skip: (page - 1) * limit };
+}
 
-    res.status(201).json(createdOrder);
+// POST /api/orders/quote: reprice a cart against current prices and stock.
+const quoteCart = async (req, res) => {
+  const quote = await priceCart(req.body.items);
+  res.json({ lines: quote.lines, issues: quote.issues, ...quote.summary });
+};
+
+// POST /api/orders: create a pending order and its Razorpay order.
+const createOrder = async (req, res) => {
+  const order = await orderService.createOrder(req.user, req.body);
+  res.status(201).json({ order, payment: orderService.paymentDetails(order) });
+};
+
+// POST /api/orders/:id/pay: payment details to retry an unpaid order.
+const retryPayment = async (req, res) => {
+  const order = await loadAccessibleOrder(req);
+  if (String(order.userId) !== String(req.user._id)) throw new AppError(404, 'Order not found');
+  if (order.isPaid) throw new AppError(400, 'This order is already paid', 'ALREADY_PAID');
+  if (order.status !== 'Pending' || !order.payment?.razorpayOrderId) {
+    throw new AppError(410, 'This order can no longer be paid. Please place a new order', 'ORDER_EXPIRED');
   }
+  res.json({ order, payment: orderService.paymentDetails(order) });
 };
 
 const getMyOrders = async (req, res) => {
-  const orders = await Order.find({ userId: req.user._id });
-  res.json(orders);
+  const { page, limit, skip } = pagination(req.query);
+  const filter = { userId: req.user._id };
+  const [orders, total] = await Promise.all([
+    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Order.countDocuments(filter),
+  ]);
+  res.json({ orders, page, pages: Math.max(1, Math.ceil(total / limit)), total });
 };
 
+const getOrderById = async (req, res) => {
+  const order = await loadAccessibleOrder(req);
+  if (req.user.role === 'admin') await order.populate('userId', 'name email');
+  res.json(order);
+};
+
+const cancelOrder = async (req, res) => {
+  const order = await loadAccessibleOrder(req);
+  const reason = v.string(req.body.reason, 'Reason', { required: false, max: 300 });
+  const isOwner = String(order.userId) === String(req.user._id);
+  const updated = await orderService.cancelOrder(order._id, {
+    by: isOwner ? 'user' : 'admin',
+    reason: reason || (isOwner ? 'Cancelled by customer' : 'Cancelled by store'),
+  });
+  res.json(updated);
+};
+
+// Admin: all orders, newest first, optional status filter.
 const getOrders = async (req, res) => {
-  const orders = await Order.find({}).populate('userId', 'id name');
-  res.json(orders);
+  const { page, limit, skip } = pagination(req.query, { defaultLimit: 20, maxLimit: 100 });
+  const filter = {};
+  const status = v.oneOf(req.query.status, 'status', Order.STATUSES, { required: false });
+  if (status) filter.status = status;
+  if (req.query.refund === 'failed') filter['payment.refundStatus'] = 'failed';
+
+  const [orders, total] = await Promise.all([
+    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('userId', 'name email'),
+    Order.countDocuments(filter),
+  ]);
+  res.json({ orders, page, pages: Math.max(1, Math.ceil(total / limit)), total });
 };
 
 const updateOrderStatus = async (req, res) => {
-  const order = await Order.findById(req.params.id);
-  if (order) {
-    order.status = req.body.status || order.status;
-    const updatedOrder = await order.save();
-    res.json(updatedOrder);
-  } else {
-    res.status(404).json({ message: 'Order not found' });
-  }
+  const id = v.objectId(req.params.id, 'order id');
+  const status = v.string(req.body.status, 'Status', { max: 20 });
+  const updated = await orderService.updateStatus(id, status);
+  res.json(updated);
 };
 
-module.exports = { addOrderItems, getMyOrders, getOrders, updateOrderStatus };    
+module.exports = {
+  quoteCart,
+  createOrder,
+  retryPayment,
+  getMyOrders,
+  getOrderById,
+  cancelOrder,
+  getOrders,
+  updateOrderStatus,
+};

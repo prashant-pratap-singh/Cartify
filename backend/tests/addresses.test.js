@@ -52,3 +52,29 @@ test("cannot touch another user's address", async () => {
   expect(res.status).toBe(404);
   expect((await request(app).get(URL).set('Authorization', a.auth)).body).toHaveLength(1);
 });
+
+describe('default address selection', () => {
+  test('switches the default without resending the address', async () => {
+    const { auth } = await createUser();
+    await request(app).post(URL).set('Authorization', auth).send(address);
+    const { body } = await request(app).post(URL).set('Authorization', auth).send({ ...address, city: 'Pune' });
+    const pune = body.find((a) => a.city === 'Pune');
+    expect(pune.isDefault).toBe(false);
+
+    const res = await request(app).put(`${URL}/${pune._id}/default`).set('Authorization', auth);
+    expect(res.status).toBe(200);
+    expect(res.body.filter((a) => a.isDefault).map((a) => a.city)).toEqual(['Pune']);
+  });
+
+  test('404 for an unknown or foreign address, 400 for a malformed id', async () => {
+    const a = await createUser();
+    const b = await createUser();
+    const { body } = await request(app).post(URL).set('Authorization', a.auth).send(address);
+    expect((await request(app).put(`${URL}/${body[0]._id}/default`).set('Authorization', b.auth)).status).toBe(404);
+    expect((await request(app).put(`${URL}/not-an-id/default`).set('Authorization', a.auth)).status).toBe(400);
+  });
+
+  test('requires authentication', async () => {
+    expect((await request(app).put(`${URL}/${'a'.repeat(24)}/default`)).status).toBe(401);
+  });
+});

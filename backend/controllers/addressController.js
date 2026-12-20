@@ -51,4 +51,14 @@ const deleteAddress = async (req, res) => {
   res.json(user.addresses);
 };
 
-module.exports = { listAddresses, addAddress, updateAddress, deleteAddress };
+// Make one saved address the default without resending its fields.
+const setDefaultAddress = async (req, res) => {
+  const user = req.user;
+  const address = user.addresses.id(v.objectId(req.params.id, 'address id'));
+  if (!address) throw new AppError(404, 'Address not found');
+  normaliseDefault(user, address._id);
+  await user.save();
+  res.json(user.addresses);
+};
+
+module.exports = { listAddresses, addAddress, updateAddress, deleteAddress, setDefaultAddress };

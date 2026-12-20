@@ -22,5 +22,6 @@ productSchema.index({ category: 1, createdAt: -1 });
 productSchema.index({ price: 1 });
 productSchema.index({ createdAt: -1 });
 productSchema.index({ ratings: -1 });
+productSchema.index({ stock: 1, _id: 1 });
 
 module.exports = mongoose.model('Product', productSchema);

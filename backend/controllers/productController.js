@@ -14,6 +14,8 @@ const SORTS = {
   price_desc: { price: -1, createdAt: -1, _id: -1 },
   rating: { ratings: -1, numReviews: -1, _id: -1 },
   name: { name: 1, _id: 1 },
+  stock_asc: { stock: 1, _id: 1 },
+  stock_desc: { stock: -1, _id: -1 },
 };
 const MAX_LIMIT = 48;
 

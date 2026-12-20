@@ -243,3 +243,47 @@ describe('stable pagination', () => {
     }
   );
 });
+
+describe('stock sorting', () => {
+  const stocks = [0, 7, 3, 3, 12, 0, 5, 3, 1, 9, 0];
+  const seed = () => Promise.all(stocks.map((stock, i) => createProduct({ stock, category: i % 2 ? 'Home' : 'Kitchen' })));
+  const pages = async (query, limit) => {
+    const all = [];
+    let page = 1;
+    let pagesTotal = 1;
+    do {
+      const res = await request(app).get(`/api/products?${query}&limit=${limit}&page=${page}`);
+      expect(res.status).toBe(200);
+      all.push(...res.body.products);
+      pagesTotal = res.body.pages;
+      page += 1;
+    } while (page <= pagesTotal);
+    return all;
+  };
+
+  test('stock_asc is globally ordered across pages, ties included', async () => {
+    await seed();
+    const all = await pages('sort=stock_asc', 4);
+    expect(all.map((p) => p.stock)).toEqual([...stocks].sort((a, b) => a - b));
+    expect(new Set(all.map((p) => p._id)).size).toBe(stocks.length);
+  });
+
+  test('stock_desc is globally ordered across pages', async () => {
+    await seed();
+    const all = await pages('sort=stock_desc', 3);
+    expect(all.map((p) => p.stock)).toEqual([...stocks].sort((a, b) => b - a));
+  });
+
+  test('combines with filters and reports correct page counts', async () => {
+    await seed();
+    const first = await request(app).get('/api/products?sort=stock_asc&category=Home&limit=2');
+    const home = stocks.filter((_, i) => i % 2).sort((a, b) => a - b);
+    expect(first.body).toMatchObject({ total: home.length, pages: Math.ceil(home.length / 2) });
+    const all = await pages('sort=stock_asc&category=Home', 2);
+    expect(all.map((p) => p.stock)).toEqual(home);
+  });
+
+  test('unknown sort keys are rejected', async () => {
+    expect((await request(app).get('/api/products?sort=stock')).status).toBe(400);
+  });
+});

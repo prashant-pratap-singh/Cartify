@@ -68,6 +68,7 @@ app.use('/api/products', require('./routes/productRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
 app.use('/api/payment', require('./routes/paymentRoutes'));
 app.use('/api/analytics', require('./routes/analyticsRoutes'));
+app.use('/api/wishlist', require('./routes/wishlistRoutes'));
 
 // Unknown API routes get a JSON 404 instead of falling through to the SPA.
 app.use('/api', notFound);

@@ -22,6 +22,8 @@ const userSchema = new mongoose.Schema({
     default: undefined,
   },
 
+  wishlist: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }], default: [] },
+
   // Tokens issued before this moment are rejected (set on password change).
   passwordChangedAt: { type: Date, select: false },
 }, { timestamps: true });

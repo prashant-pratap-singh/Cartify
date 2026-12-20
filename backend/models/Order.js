@@ -60,6 +60,8 @@ const orderSchema = new mongoose.Schema({
 orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ status: 1, expiresAt: 1 });
+// Sales analytics: paid orders by payment date.
+orderSchema.index({ isPaid: 1, paidAt: -1 });
 orderSchema.index({ 'payment.razorpayOrderId': 1 }, { unique: true, sparse: true });
 orderSchema.index({ 'payment.razorpayPaymentId': 1 }, { unique: true, sparse: true });
 

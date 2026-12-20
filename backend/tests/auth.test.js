@@ -302,6 +302,34 @@ describe('profile management', () => {
   });
 });
 
+describe('profile update validation', () => {
+  const update = (auth, body) => request(app).put('/api/auth/me').set('Authorization', auth).send(body);
+
+  test('rejects empty, oversized and non-string names', async () => {
+    const { auth } = await createUser();
+    expect((await update(auth, { name: '   ' })).status).toBe(400);
+    expect((await update(auth, { name: 'x'.repeat(81) })).status).toBe(400);
+    expect((await update(auth, { name: { $set: 'x' } })).status).toBe(400);
+    expect((await update(auth, {})).status).toBe(400);
+  });
+
+  test('email, verification and password fields cannot be changed through the profile', async () => {
+    const { user, password, auth } = await createUser();
+    const res = await update(auth, { name: 'New Name', email: 'other@example.com', isVerified: false, password: 'Hijack123' });
+    expect(res.status).toBe(200);
+    expect(res.body.email).toBe(user.email);
+    expect(res.body.isVerified).toBe(true);
+    expect(res.body).not.toHaveProperty('password');
+    const login = await request(app).post('/api/auth/login').send({ email: user.email, password });
+    expect(login.status).toBe(200);
+  });
+
+  test('trims the name', async () => {
+    const { auth } = await createUser();
+    expect((await update(auth, { name: '  Asha Rao  ' })).body.name).toBe('Asha Rao');
+  });
+});
+
 describe('password change validation', () => {
   const change = (auth, body) => request(app).put('/api/auth/me/password').set('Authorization', auth).send(body);
 

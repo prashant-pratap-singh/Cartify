@@ -78,3 +78,39 @@ describe('default address selection', () => {
     expect((await request(app).put(`${URL}/${'a'.repeat(24)}/default`)).status).toBe(401);
   });
 });
+
+describe('ownership and malformed input', () => {
+  test("cannot update another user's address, and it stays unchanged", async () => {
+    const a = await createUser();
+    const b = await createUser();
+    const { body } = await request(app).post(URL).set('Authorization', a.auth).send(address);
+    const res = await request(app).put(`${URL}/${body[0]._id}`).set('Authorization', b.auth).send({ ...address, city: 'Hacked' });
+    expect(res.status).toBe(404);
+    const mine = await request(app).get(URL).set('Authorization', a.auth);
+    expect(mine.body[0].city).toBe(address.city);
+  });
+
+  test('malformed ids are rejected with 400', async () => {
+    const { auth } = await createUser();
+    expect((await request(app).put(`${URL}/123`).set('Authorization', auth).send(address)).status).toBe(400);
+    expect((await request(app).delete(`${URL}/123`).set('Authorization', auth)).status).toBe(400);
+  });
+
+  test('rejects missing fields, wrong types and operator objects', async () => {
+    const { auth } = await createUser();
+    const post = (body) => request(app).post(URL).set('Authorization', auth).send(body);
+    expect((await post({})).status).toBe(400);
+    expect((await post({ ...address, phone: '12' })).status).toBe(400);
+    expect((await post({ ...address, city: { $gt: '' } })).status).toBe(400);
+    expect((await post({ ...address, fullName: ['x', 'y'] })).status).toBe(400);
+    expect((await request(app).get(URL).set('Authorization', auth)).body).toHaveLength(0);
+  });
+
+  test('unknown fields are not stored', async () => {
+    const { auth } = await createUser();
+    const res = await request(app).post(URL).set('Authorization', auth).send({ ...address, role: 'admin', _id: 'x', userId: 'y' });
+    expect(res.status).toBe(201);
+    expect(res.body[0]).not.toHaveProperty('role');
+    expect(res.body[0]).not.toHaveProperty('userId');
+  });
+});

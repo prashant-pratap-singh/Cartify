@@ -17,6 +17,8 @@ import Disclaimer from './pages/Disclaimer';
 import ReturnPolicy from './pages/ReturnPolicy';
 import NotFound from './pages/NotFound';
 import Wishlist from './pages/Wishlist';
+import Orders from './pages/Orders';
+import OrderDetail from './pages/OrderDetail';
 import AdminDashboard from './admin/AdminDashboard';
 import AddProduct from './admin/AddProduct';
 import AdminProducts from './admin/AdminProducts';
@@ -48,6 +50,8 @@ function App() {
           <Route path="/profile" element={authed(<Profile />)} />
           <Route path="/wishlist" element={authed(<Wishlist />)} />
           <Route path="/ordersuccess" element={authed(<OrderSuccess />)} />
+          <Route path="/orders" element={authed(<Orders />)} />
+          <Route path="/orders/:id" element={authed(<OrderDetail />)} />
           <Route path="/about" element={<About />} />
           <Route path="/disclaimer" element={<Disclaimer />} />
           <Route path="/return" element={<ReturnPolicy />} />

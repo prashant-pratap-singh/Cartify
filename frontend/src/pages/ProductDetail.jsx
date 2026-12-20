@@ -9,20 +9,11 @@ import { useToast } from '../context/ToastContext';
 import { ErrorState, Loader } from '../components/Feedback';
 import { LOW_STOCK, WishlistButton } from '../components/ProductCard';
 import { StarInput, StarRating } from '../components/StarRating';
+import QuantityStepper from '../components/QuantityStepper';
 import { formatDate, formatPrice } from '../utils/format';
 import '../styles/product.css';
 
 const MAX_PER_ORDER = 10;
-
-function QuantityStepper({ value, max, onChange }) {
-  return (
-    <div className="qty-stepper" role="group" aria-label="Quantity">
-      <button type="button" onClick={() => onChange(value - 1)} disabled={value <= 1} aria-label="Decrease quantity">−</button>
-      <output aria-live="polite">{value}</output>
-      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label="Increase quantity">+</button>
-    </div>
-  );
-}
 
 function StockNote({ stock }) {
   if (stock <= 0) return <p className="stock-note out">Out of stock</p>;

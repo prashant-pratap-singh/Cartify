@@ -93,6 +93,7 @@ const Navbar = () => {
           </li>
           {user ? (
             <>
+              <li><NavLink to="/orders" className={navClass}>Orders</NavLink></li>
               {user.role === 'admin' && <li><NavLink to="/admin" className={navClass}>Admin</NavLink></li>}
               <li>
                 <NavLink to="/profile" className={navClass}>

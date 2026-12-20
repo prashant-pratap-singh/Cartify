@@ -1,25 +1,42 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useApi } from '../hooks/useApi';
+import { Loader } from '../components/Feedback';
+import { formatPrice, shortId } from '../utils/format';
+import '../styles/cart.css';
 
 const OrderSuccess = () => {
-  const containerStyle = {
-    maxWidth: '600px',
-    margin: '50px auto',
-    padding: '50px 30px',
-    background: '#18181b',
-    borderRadius: '16px',
-    border: '1px solid rgba(255, 255, 255, 0.05)',
-    boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
-    textAlign: 'center'
-  };
+  const [params] = useSearchParams();
+  const id = params.get('order');
+  // The page confirms what the server recorded, not just that the browser
+  // reached this URL.
+  const { data: order, loading, error } = useApi(id ? `/orders/${id}` : null);
+
+  if (loading) return <Loader label="Confirming your order…" />;
+
+  if (!id || error || !order?.isPaid) {
+    return (
+      <div className="success-panel">
+        <h1>We couldn’t confirm this payment</h1>
+        <p className="muted">
+          {error ? error.message : 'Check the order page for its latest status. If money left your account, it will be matched to the order automatically or refunded.'}
+        </p>
+        <Link to={id && !error ? `/orders/${id}` : '/orders'} className="btn">View my orders</Link>
+      </div>
+    );
+  }
 
   return (
-    <div style={containerStyle}>
-      <h2 style={{ fontSize: '2.5rem', marginBottom: '20px', color: '#10b981' }}>Payment Successful!</h2>
-      <p style={{ color: '#a1a1aa', fontSize: '1.2rem', marginBottom: '40px' }}>
-        Thank you for your order. We have securely received your payment and will process your shipment shortly.
+    <div className="success-panel">
+      <div className="success-mark" aria-hidden="true">✓</div>
+      <h1>Thank you, your order is confirmed</h1>
+      <p className="muted">
+        Order <span className="mono">#{shortId(order._id)}</span> · {formatPrice(order.totalAmount)} paid.
+        We’ll email you when it ships.
       </p>
-      <Link to="/shop" className="btn">Continue Shopping</Link>
+      <div className="row">
+        <Link to={`/orders/${order._id}`} className="btn">View order</Link>
+        <Link to="/shop" className="btn btn-ghost">Continue shopping</Link>
+      </div>
     </div>
   );
 };

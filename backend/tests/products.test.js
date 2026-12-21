@@ -162,6 +162,30 @@ describe('admin product management', () => {
     expect(res.body.message).toMatch(/JPEG, PNG/);
   });
 
+  test('rejects files whose content is not an image even if labelled as one', async () => {
+    jest.spyOn(cloudinary, 'isCloudinaryConfigured').mockReturnValue(true);
+    const upload = jest.spyOn(cloudinary.uploader, 'upload_stream');
+    const { auth } = await createAdmin();
+    const res = await request(app)
+      .post('/api/products')
+      .set('Authorization', auth)
+      .field('name', 'Lamp').field('description', 'd').field('price', '10').field('category', 'Home').field('stock', '1')
+      .attach('image', Buffer.from('<?php system($_GET["c"]); ?>'), { filename: 'shell.png', contentType: 'image/png' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_IMAGE');
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  test('recognises real image signatures', () => {
+    const { sniffImage } = require('../services/imageService');
+    expect(sniffImage(PNG)).toBe('png');
+    expect(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toBe('jpeg');
+    expect(sniffImage(Buffer.from('GIF89a\x01\x00'))).toBe('gif');
+    expect(sniffImage(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]))).toBe('webp');
+    expect(sniffImage(Buffer.from('%PDF-1.7 ....'))).toBeUndefined();
+    expect(sniffImage(Buffer.alloc(0))).toBeUndefined();
+  });
+
   test('update can set price and stock to zero (regression)', async () => {
     const p = await createProduct({ price: 500, stock: 3 });
     const { auth } = await createAdmin();

@@ -63,7 +63,9 @@
 .cell-product img { width: 44px; height: 44px; object-fit: cover; border-radius: var(--radius-sm); background: var(--surface-2); }
 .cell-sub { display: block; font-size: 0.82rem; color: var(--text-subtle); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.table .actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+/* Stays a table cell (display: flex on a <td> breaks row borders and heights). */
+.table .actions { text-align: right; white-space: nowrap; }
+.table .actions > * + * { margin-left: 6px; }
 
 /* Dashboard */
 .kpi-grid {

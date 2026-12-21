@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, useParams } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import { RequireAdmin, RequireAuth } from './components/RouteGuards';
@@ -19,6 +19,7 @@ import NotFound from './pages/NotFound';
 import Wishlist from './pages/Wishlist';
 import Orders from './pages/Orders';
 import OrderDetail from './pages/OrderDetail';
+import AdminLayout from './admin/AdminLayout';
 import AdminDashboard from './admin/AdminDashboard';
 import AddProduct from './admin/AddProduct';
 import AdminProducts from './admin/AdminProducts';
@@ -28,6 +29,8 @@ import AdminUsers from './admin/AdminUsers';
 
 // Remount per product so local state (quantity, review form) resets.
 const ProductPage = () => <ProductDetail key={useParams().id} />;
+
+const LegacyEditRedirect = () => <Navigate to={`/admin/products/${useParams().id}/edit`} replace />;
 
 const authed = (el) => <RequireAuth>{el}</RequireAuth>;
 const admin = (el) => <RequireAdmin>{el}</RequireAdmin>;
@@ -55,12 +58,17 @@ function App() {
           <Route path="/about" element={<About />} />
           <Route path="/disclaimer" element={<Disclaimer />} />
           <Route path="/return" element={<ReturnPolicy />} />
-          <Route path="/admin" element={admin(<AdminDashboard />)} />
-          <Route path="/admin/add-product" element={admin(<AddProduct />)} />
-          <Route path="/admin/products" element={admin(<AdminProducts />)} />
-          <Route path="/admin/edit-product/:id" element={admin(<EditProduct />)} />
-          <Route path="/admin/orders" element={admin(<AdminOrders />)} />
-          <Route path="/admin/users" element={admin(<AdminUsers />)} />
+          <Route path="/admin" element={admin(<AdminLayout />)}>
+            <Route index element={<AdminDashboard />} />
+            <Route path="products" element={<AdminProducts />} />
+            <Route path="products/new" element={<AddProduct />} />
+            <Route path="products/:id/edit" element={<EditProduct />} />
+            <Route path="orders" element={<AdminOrders />} />
+            <Route path="users" element={<AdminUsers />} />
+            {/* Old URLs keep working. */}
+            <Route path="add-product" element={<Navigate to="/admin/products/new" replace />} />
+            <Route path="edit-product/:id" element={<LegacyEditRedirect />} />
+          </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

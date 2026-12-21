@@ -32,7 +32,7 @@ const AdminProducts = () => {
     <div style={containerStyle}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
         <h2 style={{ color: '#f97316' }}>Manage Products</h2>
-        <Link to="/admin/add-product" className="btn">+ Add Product</Link>
+        <Link to="/admin/products/new" className="btn">+ Add Product</Link>
       </div>
 
       <div style={{ overflowX: 'auto' }}>
@@ -56,7 +56,7 @@ const AdminProducts = () => {
                 <td style={tdStyle}>{product.category}</td>
                 <td style={tdStyle}>{product.stock}</td>
                 <td style={tdStyle}>
-                  <Link to={`/admin/edit-product/${product._id}`} style={editBtn}>Edit</Link>
+                  <Link to={`/admin/products/${product._id}/edit`} style={editBtn}>Edit</Link>
                   <button onClick={() => handleDelete(product._id)} style={deleteBtn}>Delete</button>
                 </td>
               </tr>

@@ -25,6 +25,7 @@ import AddProduct from './admin/AddProduct';
 import AdminProducts from './admin/AdminProducts';
 import EditProduct from './admin/EditProduct';
 import AdminOrders from './admin/AdminOrders';
+import AdminOrderDetail from './admin/AdminOrderDetail';
 import AdminUsers from './admin/AdminUsers';
 
 // Remount per product so local state (quantity, review form) resets.
@@ -64,6 +65,7 @@ function App() {
             <Route path="products/new" element={<AddProduct />} />
             <Route path="products/:id/edit" element={<EditProduct />} />
             <Route path="orders" element={<AdminOrders />} />
+            <Route path="orders/:id" element={<AdminOrderDetail />} />
             <Route path="users" element={<AdminUsers />} />
             {/* Old URLs keep working. */}
             <Route path="add-product" element={<Navigate to="/admin/products/new" replace />} />

@@ -101,3 +101,8 @@
   .admin-nav-title { display: none; }
   .dash-grid { grid-template-columns: 1fr; }
 }
+
+.search-input { position: relative; }
+.search-input svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-subtle); pointer-events: none; }
+.search-input .input { padding-left: 36px; }
+.plain-list { list-style: none; padding: 0; margin: 0; }

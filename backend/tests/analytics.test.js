@@ -45,7 +45,21 @@ test('revenue counts only paid, non-cancelled orders', async () => {
     refundsNeedingAttention: 0,
   });
   expect(res.body.lowStock.map((x) => x.name)).toEqual([lowStock.name]);
+  expect(res.body.lowStockCount).toBe(1);
   expect(res.body.recentOrders).toHaveLength(3);
+});
+
+test('low stock: exact count beyond the listed items, lowest stock first', async () => {
+  const admin = await createAdmin();
+  const { LOW_STOCK_THRESHOLD } = require('../config/commerce');
+  for (let i = 0; i < 12; i++) await createProduct({ name: `Low ${i}`, stock: i % (LOW_STOCK_THRESHOLD + 1) });
+  await createProduct({ name: 'Plenty', stock: LOW_STOCK_THRESHOLD + 1 });
+  const res = await request(app).get('/api/analytics').set('Authorization', admin.auth);
+  expect(res.body.lowStockCount).toBe(12);
+  expect(res.body.lowStock).toHaveLength(10);
+  const stocks = res.body.lowStock.map((p) => p.stock);
+  expect(stocks).toEqual([...stocks].sort((x, y) => x - y));
+  expect(res.body.lowStock.map((p) => p.name)).not.toContain('Plenty');
 });
 
 describe('GET /api/analytics/sales', () => {

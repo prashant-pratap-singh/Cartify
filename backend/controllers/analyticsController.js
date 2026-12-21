@@ -2,6 +2,8 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
 const { LOW_STOCK_THRESHOLD } = require('../config/commerce');
+
+const LOW_STOCK_LIST = 10;
 const v = require('../utils/validate');
 const { dateRange, DAY_MS } = require('../utils/query');
 
@@ -10,15 +12,16 @@ const { dateRange, DAY_MS } = require('../utils/query');
 const REVENUE_MATCH = { isPaid: true, status: { $in: ['Paid', 'Shipped', 'Delivered'] } };
 
 const getAdminStats = async (req, res) => {
-  const [revenueAgg, statusAgg, totalProducts, totalUsers, lowStock, refundsNeedingAttention, recentOrders] =
+  const [revenueAgg, statusAgg, totalProducts, totalUsers, lowStock, lowStockCount, refundsNeedingAttention, recentOrders] =
     await Promise.all([
       Order.aggregate([{ $match: REVENUE_MATCH }, { $group: { _id: null, revenue: { $sum: '$totalAmount' }, count: { $sum: 1 } } }]),
       Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
       Product.countDocuments({}),
       User.countDocuments({ role: 'user' }),
-      Product.find({ stock: { $lte: LOW_STOCK_THRESHOLD } }).sort({ stock: 1 }).limit(10).select('name stock imageUrl'),
+      Product.find({ stock: { $lte: LOW_STOCK_THRESHOLD } }).sort({ stock: 1, _id: 1 }).limit(LOW_STOCK_LIST).select('name stock imageUrl'),
+      Product.countDocuments({ stock: { $lte: LOW_STOCK_THRESHOLD } }),
       Order.countDocuments({ 'payment.refundStatus': 'failed' }),
-      Order.find({}).sort({ createdAt: -1 }).limit(5).populate('userId', 'name email'),
+      Order.find({}).sort({ createdAt: -1, _id: -1 }).limit(5).populate('userId', 'name email'),
     ]);
 
   const ordersByStatus = Object.fromEntries(Order.STATUSES.map((s) => [s, 0]));
@@ -34,6 +37,7 @@ const getAdminStats = async (req, res) => {
     totalProducts,
     totalUsers,
     lowStock,
+    lowStockCount, // lowStock lists at most LOW_STOCK_LIST of them
     lowStockThreshold: LOW_STOCK_THRESHOLD,
     refundsNeedingAttention,
     recentOrders,

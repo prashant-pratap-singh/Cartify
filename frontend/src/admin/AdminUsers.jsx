@@ -7,11 +7,12 @@ const AdminUsers = () => {
 
   useEffect(() => {
     const fetchUsers = async () => {
-      const res = await fetch('/api/auth/users', {
+      const res = await fetch('/api/auth/users?limit=100', {
         headers: { Authorization: `Bearer ${user.token}` }
       });
       const data = await res.json();
-      setUsers(Array.isArray(data) ? data : []);
+      // Paginated contract: { users, page, pages, total }.
+      setUsers(Array.isArray(data.users) ? data.users : []);
     };
     fetchUsers();
   }, [user]);

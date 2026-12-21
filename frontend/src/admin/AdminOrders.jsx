@@ -1,17 +1,23 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+
+// Transitions the server accepts (Paid is set only by a verified payment).
+const NEXT = { Pending: ['Cancelled'], Paid: ['Shipped', 'Cancelled'], Shipped: ['Delivered'] };
 
 const AdminOrders = () => {
   const { user } = useContext(AuthContext);
+  const toast = useToast();
   const [orders, setOrders] = useState([]);
 
   useEffect(() => {
     const fetchOrders = async () => {
-      const res = await fetch('/api/orders', {
+      const res = await fetch('/api/orders?limit=100', {
         headers: { Authorization: `Bearer ${user.token}` }
       });
       const data = await res.json();
-      setOrders(Array.isArray(data) ? data : []);
+      // Paginated contract: { orders, page, pages, total }.
+      setOrders(Array.isArray(data.orders) ? data.orders : []);
     };
     fetchOrders();
   }, [user]);
@@ -22,8 +28,12 @@ const AdminOrders = () => {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
       body: JSON.stringify({ status })
     });
+    const data = await res.json().catch(() => null);
     if (res.ok) {
-      setOrders(orders.map(order => order._id === id ? { ...order, status } : order));
+      setOrders(orders.map(order => order._id === id ? data : order));
+      toast.success(`Order marked ${status.toLowerCase()}`);
+    } else {
+      toast.error(data?.message || 'Could not update the order');
     }
   };
 
@@ -52,11 +62,11 @@ const AdminOrders = () => {
                   <select 
                     value={order.status} 
                     onChange={(e) => updateStatus(order._id, e.target.value)}
+                    disabled={!NEXT[order.status]}
                     style={{ background: '#09090b', color: '#fff', padding: '6px', border: '1px solid #27272a', borderRadius: '4px', outline: 'none' }}
                   >
-                    <option value="Pending">Pending</option>
-                    <option value="Shipped">Shipped</option>
-                    <option value="Delivered">Delivered</option>
+                    <option value={order.status} disabled>{order.status}</option>
+                    {(NEXT[order.status] || []).map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </td>
               </tr>

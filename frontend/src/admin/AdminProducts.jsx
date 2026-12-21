@@ -8,9 +8,10 @@ const AdminProducts = () => {
 
   useEffect(() => {
     const fetchProducts = async () => {
-      const res = await fetch('/api/products');
+      const res = await fetch('/api/products?limit=48&sort=name');
       const data = await res.json();
-      setProducts(Array.isArray(data) ? data : []);
+      // Paginated contract: { products, page, pages, total }.
+      setProducts(Array.isArray(data.products) ? data.products : []);
     };
     fetchProducts();
   }, []);

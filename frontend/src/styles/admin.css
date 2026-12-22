@@ -101,7 +101,7 @@
   .admin-nav { position: static; }
   .admin-nav nav { flex-direction: row; overflow-x: auto; }
   .admin-nav-title { display: none; }
-  .dash-grid { grid-template-columns: 1fr; }
+  .dash-grid { grid-template-columns: minmax(0, 1fr); } /* lets wide tables scroll instead of stretching the grid */
 }
 
 .search-input { position: relative; }

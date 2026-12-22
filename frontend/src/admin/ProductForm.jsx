@@ -30,7 +30,7 @@ function validateProduct(values, { file, imageMode, requireImage }) {
   const price = Number(t('price'));
   if (t('price') === '' || !Number.isFinite(price) || price < 0) e.price = 'Enter a price of ₹0 or more';
   else if (price > LIMITS.price) e.price = 'Price is too high';
-  else if (Math.round(price * 100) !== price * 100) e.price = 'Use at most 2 decimal places';
+  else if (Number(price.toFixed(2)) !== price) e.price = 'Use at most 2 decimal places';
   const stock = Number(t('stock'));
   if (t('stock') === '' || !Number.isInteger(stock) || stock < 0) e.stock = 'Enter a whole number of 0 or more';
   else if (stock > LIMITS.stock) e.stock = 'Stock is too high';
